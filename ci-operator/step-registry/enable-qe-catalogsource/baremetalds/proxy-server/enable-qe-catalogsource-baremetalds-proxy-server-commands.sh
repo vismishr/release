@@ -60,6 +60,15 @@ setup_proxy_registry 6002 "brew.registry.redhat.io" "https://brew.registry.redha
 setup_proxy_registry 6003 "registry.stage.redhat.io" "https://registry.stage.redhat.io" \
   "$(jq -r '.user' /home/registry_stage.json)" \
   "$(jq -r '.password' /home/registry_stage.json)"
+
+# TEMP DEBUG (CNTRLPLANE-5092): does the stage account serve the MCE-pinned postgres digest?
+# Classifies the agentserviceconfig postgres 500: OK=proxy issue, 401/403=creds, 404=content.
+# Drop this block before merge. Creds are not echoed; tracing is already disabled above.
+STAGE_USER=$(jq -r '.user' /home/registry_stage.json)
+STAGE_PASS=$(jq -r '.password' /home/registry_stage.json)
+podman pull --creds "${STAGE_USER}:${STAGE_PASS}" \
+  registry.stage.redhat.io/rhel9/postgresql-15@sha256:905a50c33fb9d80b940727c88bab09b9d1a15f3b1c9bc2411b7aea6142f92922 \
+  && echo "STAGE_DIGEST_CHECK: OK" || echo "STAGE_DIGEST_CHECK: FAILED"
 EOF
 
 if [ ! -f "${SHARED_DIR}/mirror_registry_url" ] ; then
