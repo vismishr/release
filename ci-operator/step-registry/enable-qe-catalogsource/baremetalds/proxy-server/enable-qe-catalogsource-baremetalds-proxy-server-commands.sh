@@ -11,6 +11,7 @@ scp "${SSHOPTS[@]}" "/var/run/vault/mirror-registry/registry_creds_encrypted_htp
 scp "${SSHOPTS[@]}" "/var/run/vault/mirror-registry/registry_brew.json" "root@${IP}:/home/registry_brew.json"
 scp "${SSHOPTS[@]}" "/var/run/vault/mirror-registry/registry_quay_proxy.json" "root@${IP}:/home/registry_quay_proxy.json"
 scp "${SSHOPTS[@]}" "/var/run/vault/mirror-registry/registry_stage.json" "root@${IP}:/home/registry_stage.json"
+scp "${SSHOPTS[@]}" "/var/run/vault/mirror-registry/registry_redhat.json" "root@${IP}:/home/registry_redhat.json"
 
 ssh "${SSHOPTS[@]}" "root@${IP}" bash - << 'EOF' |& sed -e 's/.*auths\{0,1\}".*/*** PULL_SECRET ***/g'
 set -eo pipefail
@@ -61,14 +62,20 @@ setup_proxy_registry 6003 "registry.stage.redhat.io" "https://registry.stage.red
   "$(jq -r '.user' /home/registry_stage.json)" \
   "$(jq -r '.password' /home/registry_stage.json)"
 
-# TEMP DEBUG (CNTRLPLANE-5092): does the stage account serve the MCE-pinned postgres digest?
-# Classifies the agentserviceconfig postgres 500: OK=proxy issue, 401/403=creds, 404=content.
-# Drop this block before merge. Creds are not echoed; tracing is already disabled above.
-STAGE_USER=$(jq -r '.user' /home/registry_stage.json)
-STAGE_PASS=$(jq -r '.password' /home/registry_stage.json)
-podman pull --creds "${STAGE_USER}:${STAGE_PASS}" \
-  registry.stage.redhat.io/rhel9/postgresql-15@sha256:905a50c33fb9d80b940727c88bab09b9d1a15f3b1c9bc2411b7aea6142f92922 \
-  && echo "STAGE_DIGEST_CHECK: OK" || echo "STAGE_DIGEST_CHECK: FAILED"
+# Production registry.redhat.io pull-through (6005): some MCE-pinned RHEL images (e.g.
+# rhel9/postgresql-15) are GA on registry.redhat.io but not mirrored to stage, so the
+# stage (6003) redirect 404s for them. Used as the primary mirror for those images.
+setup_proxy_registry 6005 "registry.redhat.io" "https://registry.redhat.io" \
+  "$(jq -r '.user' /home/registry_redhat.json)" \
+  "$(jq -r '.password' /home/registry_redhat.json)"
+
+# TEMP DEBUG (CNTRLPLANE-5092): can the prod (registry.redhat.io) account serve the
+# MCE-pinned postgres digest that stage lacks? Drop before merge. Creds not echoed.
+PROD_USER=$(jq -r '.user' /home/registry_redhat.json)
+PROD_PASS=$(jq -r '.password' /home/registry_redhat.json)
+podman pull --creds "${PROD_USER}:${PROD_PASS}" \
+  registry.redhat.io/rhel9/postgresql-15@sha256:905a50c33fb9d80b940727c88bab09b9d1a15f3b1c9bc2411b7aea6142f92922 \
+  && echo "PROD_DIGEST_CHECK: OK" || echo "PROD_DIGEST_CHECK: FAILED"
 EOF
 
 if [ ! -f "${SHARED_DIR}/mirror_registry_url" ] ; then
