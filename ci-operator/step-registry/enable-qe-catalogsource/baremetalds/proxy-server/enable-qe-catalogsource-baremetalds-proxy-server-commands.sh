@@ -68,14 +68,6 @@ setup_proxy_registry 6003 "registry.stage.redhat.io" "https://registry.stage.red
 setup_proxy_registry 6005 "registry.redhat.io" "https://registry.redhat.io" \
   "$(jq -r '.user' /home/registry_redhat.json)" \
   "$(jq -r '.password' /home/registry_redhat.json)"
-
-# TEMP DEBUG (CNTRLPLANE-5092): can the prod (registry.redhat.io) account serve the
-# MCE-pinned postgres digest that stage lacks? Drop before merge. Creds not echoed.
-PROD_USER=$(jq -r '.user' /home/registry_redhat.json)
-PROD_PASS=$(jq -r '.password' /home/registry_redhat.json)
-podman pull --creds "${PROD_USER}:${PROD_PASS}" \
-  registry.redhat.io/rhel9/postgresql-15@sha256:905a50c33fb9d80b940727c88bab09b9d1a15f3b1c9bc2411b7aea6142f92922 \
-  && echo "PROD_DIGEST_CHECK: OK" || echo "PROD_DIGEST_CHECK: FAILED"
 EOF
 
 if [ ! -f "${SHARED_DIR}/mirror_registry_url" ] ; then
